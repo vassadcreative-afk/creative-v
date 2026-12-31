@@ -237,27 +237,35 @@ async function gather(q,max,song=''){
   const f=await api('search',{part:'snippet',type:'video',videoEmbeddable:'true',videoSyndicated:'true',regionCode:'BR',relevanceLanguage:'pt',maxResults:max,q});
   const ids=(f.items||[]).map(i=>i.id?.videoId).filter(Boolean);if(!ids.length)return[];
   const v=await api('videos',{part:'snippet,statistics,contentDetails,status',id:ids.join(',')});
+  return pack(v,song)}
+function pack(v,song=''){
   const words=fold(song).split(/[^a-z0-9]+/).filter(x=>x.length>2);
   return(v.items||[]).filter(i=>i.status?.embeddable!==false&&secs(i.contentDetails?.duration)>=75&&secs(i.contentDetails?.duration)<=720).map(i=>{const t=plain(i.snippet.title),z=fold(t);
-    return{id:i.id,t,ch:plain(i.snippet.channelTitle),n:+i.statistics?.viewCount||0,k:/karaok|videok|playback|instrumental/.test(z),hit:words.length?words.filter(x=>z.includes(x)).length/words.length:1}})}
+    return{id:i.id,t,cid:i.snippet.channelId||'',ch:plain(i.snippet.channelTitle),n:+i.statistics?.viewCount||0,k:/karaok|videok|playback|instrumental/.test(z),hit:words.length?words.filter(x=>z.includes(x)).length/words.length:1}})}
 async function search(song){
-  const all=await gather(song+' karaokê',25,song);
+  const key=fold(clean(song)),c=REC['q:'+key];if(c?.items.length&&Date.now()-c.at<2592e5)return c.items.map(x=>({...x}));
+  const all=await gather(song+' karaokê',50,song);
   const k=all.filter(x=>x.k),top=Math.max(0,...k.map(x=>x.hit)),good=k.filter(x=>x.hit>=top-.01&&x.hit>0);
-  return(good.length?good:k).sort((x,y)=>y.n-x.n).slice(0,6).map(({id,t,ch,n})=>({id,t,ch,n}))}
-// ---- Recomendações para o celular: uma busca por música cantada, guardada por 3 dias.
+  const slim=a=>a.sort((x,y)=>y.n-x.n).map(({id,t,ch,n,cid})=>({id,t,ch,n,cid})),out=slim(good.length?good:k).slice(0,6);
+  // O que sobrou desta busca vira sugestão, sem gastar outra.
+  keep('s:'+key,slim(good.length?k.filter(x=>!good.includes(x)):[]).slice(0,30));if(out.length)keep('q:'+key,out);return out.map(x=>({...x}))}
+// ---- Sugestões para o celular: sobras das buscas já feitas e outros vídeos dos canais cantados (1 ponto de 10.000, sem gastar busca).
 const REC=(()=>{try{return JSON.parse(localStorage.getItem('karaoke-rec'))||{}}catch{return{}}})(),going={};
 const clean=t=>t.replace(/\([^)]*\)|\[[^\]]*\]/g,' ').replace(/\b(karaok[eê]|videok[eê]|playback|instrumental|vers[aã]o|com letra|clipe|v[ií]deo|oficial|official|music|video|ao vivo|lyrics?)\b/gi,' ').replace(/[|•"“”]+/g,' ').replace(/\s+/g,' ').replace(/^[\s\-–:]+|[\s\-–:]+$/g,'');
 // As 5 últimas músicas diferentes da noite, da mais nova para a mais antiga.
-function sung(){const o=[],add=(n,t)=>{n=clean(n||'');if(n&&!o.some(x=>fold(x.n)===fold(n)))o.push({n,q:clean(t||'')||n})};if(cur&&mode!=='idle')add(name(cur),vid(cur)?.t);for(const e of [...S.log].reverse())add(e.song,e.vt);return o.slice(0,5)}
-const like=l=>{const id='sim:'+fold(l.q),c=REC[id];if(c&&Date.now()-c.at<2592e5)return Promise.resolve(c.items);
-  return going[id]??=gather('karaokê '+l.q,50).then(v=>{const o=v.filter(x=>x.k).sort((a,b)=>b.n-a.n).map(({id,t,ch,n})=>({id,t,ch,n}));REC[id]={at:Date.now(),items:o};
-    for(const x of Object.keys(REC).sort((a,b)=>REC[b].at-REC[a].at).slice(30))delete REC[x];try{localStorage.setItem('karaoke-rec',JSON.stringify(REC))}catch{}return o}).finally(()=>delete going[id])};
+function sung(){const o=[],add=(n,t,cid)=>{n=clean(n||'');if(n&&!o.some(x=>fold(x.n)===fold(n)))o.push({n,q:clean(t||'')||n,cid})};if(cur&&mode!=='idle')add(name(cur),vid(cur)?.t,vid(cur)?.cid);for(const e of [...S.log].reverse())add(e.song,e.vt,e.cid);return o.slice(0,5)}
+function keep(id,items){REC[id]={at:Date.now(),items};for(const x of Object.keys(REC).sort((a,b)=>REC[b].at-REC[a].at).slice(90))delete REC[x];try{localStorage.setItem('karaoke-rec',JSON.stringify(REC))}catch{}return items}
+function channel(cid){const id='c:'+cid,c=REC[id];if(!/^UC[\w-]{22}$/.test(cid||''))return Promise.resolve([]);if(c&&Date.now()-c.at<2592e5)return Promise.resolve(c.items);
+  return going[id]??=(async()=>{const p=await api('playlistItems',{part:'contentDetails',playlistId:'UU'+cid.slice(2),maxResults:50}),ids=(p.items||[]).map(i=>i.contentDetails?.videoId).filter(Boolean);if(!ids.length)return keep(id,[]);
+    return keep(id,pack(await api('videos',{part:'snippet,statistics,contentDetails,status',id:ids.join(',')})).filter(x=>x.k||/karaok|videok/.test(fold(x.ch))).map(({id,t,ch,n,cid})=>({id,t,ch,n,cid})))})().finally(()=>delete going[id])}
+async function like(l){const w=fold(l.q).split(/[^a-z0-9]+/).filter(x=>x.length>2),near=x=>{const z=fold(x.t);return w.filter(y=>z.includes(y)).length},left=[...(REC['s:'+fold(l.n)]?.items||[]),...(REC['sim:'+fold(l.q)]?.items||[])];
+  let ch=[];try{ch=await channel(l.cid)}catch(e){if(!left.length)throw e}return[...left,...[...ch].sort((a,b)=>near(b)-near(a)||b.n-a.n)]}
 async function recs(){
   if(!S.key)throw Error('Ligue a busca pelo nome no computador para ver sugestões.');
   const l=sung();if(!l.length)throw Error('Cantem a primeira música e eu sugiro outras parecidas.');
   const res=await Promise.allSettled(l.map(like)),ok=res.filter(x=>x.status==='fulfilled').map(x=>x.value);if(!ok.length)throw res[0].reason;
   const done=l.map(x=>fold(x.n).split(/[^a-z0-9]+/).filter(y=>y.length>2)).filter(w=>w.length),out=[],seen=new Set();
-  for(let i=0;i<50;i++)for(const o of ok){const x=o[i];if(x&&!seen.has(x.id)&&!done.some(w=>w.every(y=>fold(x.t).includes(y)))){seen.add(x.id);out.push(x)}}
+  for(let i=0;i<80;i++)for(const o of ok){const x=o[i];if(x&&!seen.has(x.id)&&!done.some(w=>w.every(y=>fold(x.t).includes(y)))){seen.add(x.id);out.push(x)}}
   if(!out.length)throw Error('Ainda não achei parecidas. Depois da próxima música eu tento de novo.');return out.slice(0,60)}
 function link(x){let u;try{u=new URL(/^https?:/i.test(x)?x:'https://'+x)}catch{return null}
   const h=u.hostname.replace(/^(www|m|music)\./,'');if(!/^(youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(h))return null;
@@ -270,7 +278,7 @@ async function find(q){
 async function fill(q){ // completa a entrada: link, playlist ou nome
   const l=link(q.song);
   if(l?.id){q.vids=[{id:l.id,t:'Vídeo do YouTube',ch:'',n:null}];q.song='';
-    if(S.key)api('videos',{part:'snippet,statistics',id:l.id}).then(v=>{const i=v.items?.[0];if(i){q.vids[0]={id:l.id,t:plain(i.snippet.title),ch:plain(i.snippet.channelTitle),n:+i.statistics?.viewCount||0};save();queue()}}).catch(()=>{});return[q]}
+    if(S.key)api('videos',{part:'snippet,statistics',id:l.id}).then(v=>{const i=v.items?.[0];if(i){q.vids[0]={id:l.id,cid:i.snippet.channelId||'',t:plain(i.snippet.title),ch:plain(i.snippet.channelTitle),n:+i.statistics?.viewCount||0};save();queue()}}).catch(()=>{});return[q]}
   if(l?.list){if(!S.key)throw Error('Para usar playlist, ligue antes a busca pelo nome.');
     const v=await api('playlistItems',{part:'snippet',maxResults:50,playlistId:l.list}),o=(v.items||[]).filter(i=>i.snippet?.resourceId?.videoId&&!/^(Private|Deleted) video$/.test(i.snippet.title)).map(i=>({who:[...q.who],song:'',vids:[{id:i.snippet.resourceId.videoId,t:plain(i.snippet.title),ch:'',n:null}]}));
     if(!o.length)throw Error('Essa playlist está vazia ou é privada.');return o}
@@ -291,7 +299,7 @@ function act1(q,a){const Q=S.queue,i=Q.indexOf(q);if(i<0)return;
 function put(q){return fill(q).then(o=>{S.queue.push(...o);save();queue();if(S.key&&q.song&&!vid(q)&&o[0]===q)find(q);return o.length>1?o.length+' músicas entraram na fila.':label(q)+' entrou na fila, posição '+S.queue.length+'.'})}
 // ---- Celulares: ligação direta (WebRTC); o servidor do PeerJS só apresenta um aparelho ao outro
 const sub=q=>q.busy?'Procurando o vídeo…':q.why?q.why:vid(q)?[q.song&&q.song!==vid(q).t?vid(q).t:'',vid(q).ch,vid(q).n!=null?views(vid(q).n):''].filter(Boolean).join(' · '):'Sem vídeo: cole o link, ou toque a música na TV.';
-function snap(){return{t:'state',mode,auto:nextAt?Math.max(1,Math.ceil((nextAt-performance.now())/1000)):0,now:cur&&mode!=='idle'?{who:label(cur),song:name(cur)}:null,score:mode==='done'&&doneAt?$('final').textContent:'',singers:S.singers,last:sung().map(x=>x.n).join('|'),
+const VER=2;function snap(){return{t:'state',ver:VER,mode,auto:nextAt?Math.max(1,Math.ceil((nextAt-performance.now())/1000)):0,now:cur&&mode!=='idle'?{who:label(cur),song:name(cur)}:null,score:mode==='done'&&doneAt?$('final').textContent:'',singers:S.singers,last:sung().map(x=>x.n).join('|'),
   queue:S.queue.map(q=>({id:q.qid??=++qid,who:label(q),song:name(q),sub:sub(q),vid:!!vid(q),v:vid(q)?.id||'',alts:(q.vids?.length||0)>1})),log:[...S.log].sort((a,b)=>b.score-a.score).slice(0,30).map(e=>({who:e.who,song:e.song,score:br(e.score)}))}}
 // ---- Ponte pela internet: funciona em qualquer rede. O servidor só vê texto cifrado; a chave sai do código do QR.
 const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
@@ -462,7 +470,7 @@ function drum(ms){try{const c=ctx,t=c.currentTime,o=c.createGain();o.gain.setVal
 $('stop').onclick=()=>{
   const g=grade(frames,S.judge),id=++run,who=label(cur),song=name(cur);show('done');$('doneWho').textContent=[who,song].filter(Boolean).join(', ');meters('mDone');
   if(!g){$('final').textContent='?';doneAt=performance.now();$('verdict').textContent='Ouvi pouca voz para dar nota justa. Aproxime o aparelho da caixa ou aumente a sensibilidade.';$('micBox').open=true;return}
-  S.log.push({who,song,vt:vid(cur)?.t||'',score:g.score,judge:S.judge,parts:g.parts});save();
+  S.log.push({who,song,vt:vid(cur)?.t||'',cid:vid(cur)?.cid||'',score:g.score,judge:S.judge,parts:g.parts});save();
   const ms=calm?0:2600,b=performance.now();$('verdict').textContent='E a nota é…';if(ms)drum(ms);
   const roll=()=>{if(id!==run)return;const k=ms?(performance.now()-b)/ms:1;
     if(k<1){$('final').textContent=br(Math.random()*60+40);setTimeout(roll,60);return}
