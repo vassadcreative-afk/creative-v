@@ -260,7 +260,7 @@ async function fill(q){ // completa a entrada: link, playlist ou nome
 function player(){return plReady||=new Promise((ok,no)=>{const fail=()=>{plReady=null;no(Error('Não consegui carregar o player do YouTube. Confira a internet.'))},to=setTimeout(fail,15000);
   const make=()=>{pl=new YT.Player('yt',{width:'100%',height:'100%',playerVars:{playsinline:1,rel:0,origin:location.origin},events:{onReady:()=>{clearTimeout(to);ok(pl)},onStateChange:e=>{if(e.data===0&&mode==='live'&&playing&&act>5)$('stop').click()},onError:e=>broken(e.data)}})};
   if(window.YT?.Player)return make();window.onYouTubeIframeAPIReady=make;const t=document.createElement('script');t.src='https://www.youtube.com/iframe_api';t.onerror=()=>{clearTimeout(to);fail()};document.head.append(t)})}
-function load(v,at){playing=v;act=0;ctPos=-1;ctAt=0;called=performance.now();pl.loadVideoById({videoId:v.id,startSeconds:at||0})}
+function load(v,at){playing=v;act=0;frames=[];trail=[];ctPos=-1;ctAt=0;called=performance.now();pl.loadVideoById({videoId:v.id,startSeconds:at||0})}
 function halt(){if(playing){playing=null;try{pl.stopVideo()}catch{}}}
 // Só conta quando o vídeo anda: propaganda, pausa e carregamento ficam de fora.
 function rolling(){if(!playing)return true;let c=-1,s=-1;try{c=pl.getCurrentTime();s=pl.getPlayerState()}catch{}const now=performance.now();if(c!==ctPos){if(ctPos>=0&&c>0)ctAt=now;ctPos=c}return s===1&&now-ctAt<1500}
