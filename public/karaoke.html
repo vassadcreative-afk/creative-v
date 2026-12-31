@@ -232,15 +232,34 @@ async function api(path,q){
   throw Error(/API_KEY_INVALID|not valid/i.test(w)?'A chave do Google não é válida. Confira se copiou inteira.':/quota|rateLimit/i.test(w)?'As buscas grátis de hoje acabaram. Cole o link do vídeo.':/SERVICE_DISABLED|accessNotConfigured/i.test(w)?'Falta ativar a YouTube Data API v3 nesse projeto do Google. Depois de ativar, espere uns minutos.':/REFERRER|blocked/i.test(w)?'As restrições da chave não deixam este site usar.':'O YouTube recusou a busca (erro '+res.status+').')}
 const secs=d=>{const m=/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d||'')||[];return(+m[1]||0)*3600+(+m[2]||0)*60+(+m[3]||0)};
 // Dos resultados mais relevantes, fica com karaokês que podem tocar aqui e ordena por visualizações.
-async function search(song){
-  const f=await api('search',{part:'snippet',type:'video',videoEmbeddable:'true',videoSyndicated:'true',regionCode:'BR',relevanceLanguage:'pt',maxResults:25,q:song+' karaokê'});
+async function gather(q,max,song=''){
+  const f=await api('search',{part:'snippet',type:'video',videoEmbeddable:'true',videoSyndicated:'true',regionCode:'BR',relevanceLanguage:'pt',maxResults:max,q});
   const ids=(f.items||[]).map(i=>i.id?.videoId).filter(Boolean);if(!ids.length)return[];
   const v=await api('videos',{part:'snippet,statistics,contentDetails,status',id:ids.join(',')});
   const words=fold(song).split(/[^a-z0-9]+/).filter(x=>x.length>2);
-  const all=(v.items||[]).filter(i=>i.status?.embeddable!==false&&secs(i.contentDetails?.duration)>=75&&secs(i.contentDetails?.duration)<=720).map(i=>{const t=plain(i.snippet.title),z=fold(t);
-    return{id:i.id,t,ch:plain(i.snippet.channelTitle),n:+i.statistics?.viewCount||0,k:/karaok|videok|playback|instrumental/.test(z),hit:words.length?words.filter(x=>z.includes(x)).length/words.length:1}});
+  return(v.items||[]).filter(i=>i.status?.embeddable!==false&&secs(i.contentDetails?.duration)>=75&&secs(i.contentDetails?.duration)<=720).map(i=>{const t=plain(i.snippet.title),z=fold(t);
+    return{id:i.id,t,ch:plain(i.snippet.channelTitle),n:+i.statistics?.viewCount||0,k:/karaok|videok|playback|instrumental/.test(z),hit:words.length?words.filter(x=>z.includes(x)).length/words.length:1}})}
+async function search(song){
+  const all=await gather(song+' karaokê',25,song);
   const k=all.filter(x=>x.k),top=Math.max(0,...k.map(x=>x.hit)),good=k.filter(x=>x.hit>=top-.01&&x.hit>0);
   return(good.length?good:k).sort((x,y)=>y.n-x.n).slice(0,6).map(({id,t,ch,n})=>({id,t,ch,n}))}
+// ---- Recomendações para o celular. Cada estilo gasta uma busca e fica guardado por 3 dias.
+const GEN={sertanejo:'sertanejo',pagode:'pagode e samba',mpb:'MPB',axe:'axé',forro:'forró piseiro',rock:'rock nacional',pop:'pop brasileiro',funk:'funk',retro:'anos 80 e 90 nacional',gringa:'músicas internacionais'};
+const REC=(()=>{try{return JSON.parse(localStorage.getItem('karaoke-rec'))||{}}catch{return{}}})(),going={};
+const clean=t=>t.replace(/\([^)]*\)|\[[^\]]*\]/g,' ').replace(/\b(karaok[eê]|videok[eê]|playback|instrumental|vers[aã]o|com letra|clipe|v[ií]deo|oficial|official|music|video|ao vivo|lyrics?)\b/gi,' ').replace(/[|•"“”]+/g,' ').replace(/\s+/g,' ').replace(/^[\s\-–:]+|[\s\-–:]+$/g,'');
+const lastSong=()=>{const e=S.log.at(-1);return cur&&name(cur)?{n:clean(name(cur)),q:clean(vid(cur)?.t||name(cur))}:e?.song?{n:clean(e.song),q:clean(e.song)}:null};
+async function recs(k){
+  if(!S.key)throw Error('Ligue a busca pelo nome no computador para ver recomendações.');
+  const l=k==='sim'?lastSong():null;if(k==='sim'&&!l?.q)throw Error('Cantem a primeira música e eu acho outras parecidas.');if(k!=='sim'&&k!=='alta'&&!Object.hasOwn(GEN,k))throw Error('Não conheço esse estilo.');
+  const id=l?'sim:'+fold(l.q):k,c=REC[id];if(c&&Date.now()-c.at<2592e5)return c.items;
+  return going[id]??=(async()=>{let o;
+    if(k==='alta'){const v=await api('videos',{part:'snippet,statistics',chart:'mostPopular',regionCode:'BR',videoCategoryId:'10',maxResults:50});
+      o=(v.items||[]).map(i=>({id:i.id,t:clean(plain(i.snippet.title)),ch:plain(i.snippet.channelTitle),n:+i.statistics?.viewCount||0,find:1})).filter(x=>x.t)}
+    else{o=(await gather(l?'karaokê '+l.q:'karaokê '+GEN[k],50)).filter(x=>x.k);
+      if(l){const w=fold(l.n).split(/[^a-z0-9]+/).filter(x=>x.length>2);if(w.length)o=o.filter(x=>!w.every(y=>fold(x.t).includes(y)))}
+      o=o.sort((a,b)=>b.n-a.n).map(({id,t,ch,n})=>({id,t,ch,n}))}
+    if(!o.length)throw Error('Não achei recomendações aqui. Tente outro estilo.');
+    REC[id]={at:Date.now(),items:o};const old=Object.keys(REC).sort((a,b)=>REC[b].at-REC[a].at).slice(30);for(const x of old)delete REC[x];try{localStorage.setItem('karaoke-rec',JSON.stringify(REC))}catch{}return o})().finally(()=>delete going[id])}
 function link(x){let u;try{u=new URL(/^https?:/i.test(x)?x:'https://'+x)}catch{return null}
   const h=u.hostname.replace(/^(www|m|music)\./,'');if(!/^(youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(h))return null;
   const id=h==='youtu.be'?u.pathname.slice(1):u.searchParams.get('v')||/^\/(?:shorts|embed|live)\/([^/]+)/.exec(u.pathname)?.[1]||'';
@@ -273,15 +292,19 @@ function act1(q,a){const Q=S.queue,i=Q.indexOf(q);if(i<0)return;
 function put(q){return fill(q).then(o=>{S.queue.push(...o);save();queue();if(S.key&&q.song&&!vid(q)&&o[0]===q)find(q);return o.length>1?o.length+' músicas entraram na fila.':label(q)+' entrou na fila, posição '+S.queue.length+'.'})}
 // ---- Celulares: ligação direta (WebRTC); o servidor do PeerJS só apresenta um aparelho ao outro
 const sub=q=>q.busy?'Procurando o vídeo…':q.why?q.why:vid(q)?[q.song&&q.song!==vid(q).t?vid(q).t:'',vid(q).ch,vid(q).n!=null?views(vid(q).n):''].filter(Boolean).join(' · '):'Sem vídeo: cole o link, ou toque a música na TV.';
-function snap(){return{t:'state',mode,auto:nextAt?Math.max(1,Math.ceil((nextAt-performance.now())/1000)):0,now:cur&&mode!=='idle'?{who:label(cur),song:name(cur)}:null,score:mode==='done'&&doneAt?$('final').textContent:'',singers:S.singers,
-  queue:S.queue.map(q=>({id:q.qid??=++qid,who:label(q),song:name(q),sub:sub(q),vid:!!vid(q),alts:(q.vids?.length||0)>1})),log:[...S.log].sort((a,b)=>b.score-a.score).slice(0,30).map(e=>({who:e.who,song:e.song,score:br(e.score)}))}}
+function snap(){return{t:'state',mode,auto:nextAt?Math.max(1,Math.ceil((nextAt-performance.now())/1000)):0,now:cur&&mode!=='idle'?{who:label(cur),song:name(cur)}:null,score:mode==='done'&&doneAt?$('final').textContent:'',singers:S.singers,last:lastSong()?.n||'',
+  queue:S.queue.map(q=>({id:q.qid??=++qid,who:label(q),song:name(q),sub:sub(q),vid:!!vid(q),v:vid(q)?.id||'',alts:(q.vids?.length||0)>1})),log:[...S.log].sort((a,b)=>b.score-a.score).slice(0,30).map(e=>({who:e.who,song:e.song,score:br(e.score)}))}}
 function push(){if(!conns.size||pushT)return;pushT=setTimeout(()=>{pushT=0;const m=snap();for(const c of conns)if(c.open)try{c.send(m)}catch{}},60)}
 setInterval(push,2500);
 const txt=(x,n)=>typeof x==='string'?x.replace(/\s+/g,' ').trim().slice(0,n):'';
 async function remote(c,m){
-  const say=x=>{try{c.send({t:'msg',x})}catch{}};if(!m||typeof m!=='object')return;
+  let picked=null;  const say=x=>{try{c.send({t:'msg',x})}catch{}};if(!m||typeof m!=='object')return;
+  if(m.a==='rec'){const k=txt(m.k,20);return recs(k).then(items=>c.send({t:'rec',k,last:k==='sim'?lastSong()?.n:'',items:items.map(x=>({...x,n:x.n?views(x.n):''}))}),e=>c.send({t:'rec',k,why:e.message})).catch(()=>{})}
+  if(m.a==='pick'){const x=Object.values(REC).flatMap(o=>o.items).find(x=>x.id===m.id);if(!x)return say('Essa música saiu da lista. Abra o estilo de novo.');
+    const {find:f,...v}=x;m={a:'add',who:m.who,song:f?x.t:''};picked=f?null:[v]}
   if(m.a==='add'){const who=(Array.isArray(m.who)?m.who:[]).map(n=>txt(n,24)).filter(Boolean).slice(0,2),song=txt(m.song,300);
-    if(!who.length&&!song)return;if(S.queue.length>=100)return say('A fila está cheia.');for(const n of who)if(!S.singers.includes(n)&&S.singers.length<60)S.singers.push(n);save();chips();
+    if(!who.length&&!song&&!picked)return;if(S.queue.length>=100)return say('A fila está cheia.');for(const n of who)if(!S.singers.includes(n)&&S.singers.length<60)S.singers.push(n);save();chips();
+    if(picked){const q={who,song:'',vids:picked};S.queue.push(q);save();queue();return say(label(q)+' entrou na fila, posição '+S.queue.length+'.')}
     return put({who,song}).then(say,e=>say(e.message))}
   if(m.a==='call')return S.queue.length&&mode!=='live'&&mode!=='calib'?$('call').click():0;
   if(m.a==='stop')return mode==='live'?$('stop').click():0;

@@ -30,20 +30,32 @@ label,.lab{display:block;font-weight:600;margin:20px 0 10px}button.go{width:100%
 li{padding:14px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere;line-height:1.3}li:last-child{border:0}li strong{font-weight:600}li span{display:block;color:var(--soft);font-size:15px;margin:0}li .row{margin-top:10px;gap:6px}li button{font-size:15px;min-height:44px;padding:0 15px}
 #rank li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center}#rank .num{font-size:20px;font-variant-numeric:tabular-nums}#rank li:first-child .num{color:#a86f1c}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}main{padding-bottom:12px}
+nav{position:fixed;inset:auto 0 0;z-index:5;display:flex;justify-content:center;gap:4px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line)}nav button{flex:0 1 200px;padding:0 8px;min-height:50px;background:none;color:var(--soft)}nav button[aria-pressed=true]{background:var(--ink);color:#fff}
+#kinds{display:flex;gap:8px;overflow-x:auto;margin:0 -20px;padding:4px 20px 10px;scrollbar-width:none}#kinds button{flex:none;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#recs li{display:grid;grid-template-columns:112px minmax(0,1fr);gap:14px;align-items:center;padding:12px 0}#recs img{width:112px;aspect-ratio:16/9;object-fit:cover;border-radius:12px;background:var(--fill);display:block}#recs strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}#recs button{margin-top:8px}#more{width:100%;margin-top:14px}
+dialog{border:0;padding:24px 20px calc(24px + env(safe-area-inset-bottom));margin:auto auto 0;width:min(100%,640px);max-width:none;max-height:88vh;border-radius:28px 28px 0 0;color:var(--ink);background:var(--card)}dialog::backdrop{background:#0009}dialog h2{font-size:24px;overflow-wrap:anywhere}dialog .quiet{width:100%;margin-top:6px}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:6;max-width:608px;margin:auto;background:var(--ink);color:#fff;border-radius:18px;padding:14px 18px;font-weight:500}
 </style>
 </head>
 <body>
 <div id="net" role="status">Procurando o computador…</div>
 <main>
 <section id="now"><p id="nowT"></p><div class="row" id="ctl"></div></section>
-<section><h2>Entrar na fila</h2>
+<section data-tab="fila"><h2>Entrar na fila</h2>
  <span class="lab" style="margin-top:0">Quem canta? Marque dois para dueto</span><div class="row" id="chips"></div>
  <form class="add" id="addF"><input id="newName" maxlength="24" autocomplete="off" placeholder="Outro nome" aria-label="Outro nome"><button>Adicionar</button></form>
  <label for="song">Nome da música ou link do YouTube</label><input id="song" maxlength="300" autocomplete="off" placeholder="Ex.: Evidências Chitãozinho e Xororó">
  <button class="go" id="enq">Pôr na fila</button><p class="note" id="msg" role="status"></p></section>
-<section id="list"><h2>Fila</h2><p class="note" id="none">Fila vazia.</p><ol id="queue"></ol></section>
-<section id="rank"><h2>Ranking da noite</h2><ol id="log"></ol></section>
+<section id="list" data-tab="fila"><h2>Fila</h2><p class="note" id="none">Fila vazia.</p><ol id="queue"></ol></section>
+<section data-tab="descobrir" hidden><h2>Descobrir</h2><div id="kinds"></div><p class="note" id="recMsg" role="status"></p><ol id="recs"></ol><button id="more" hidden>Mostrar mais</button></section>
+<section id="rank" data-tab="ranking" hidden><h2>Ranking da noite</h2><ol id="log"></ol></section>
 </main>
+<nav id="tabs"><button data-go="fila">Fila</button><button data-go="descobrir">Descobrir</button><button data-go="ranking">Ranking</button></nav>
+<div id="toast" role="status" hidden></div>
+<dialog id="sheet" aria-labelledby="pickT"><h2 id="pickT"></h2><span class="lab">Quem canta? Marque dois para dueto</span><div class="row" id="chips2"></div>
+ <form class="add" id="addF2"><input id="newName2" maxlength="24" autocomplete="off" placeholder="Outro nome" aria-label="Outro nome"><button>Adicionar</button></form>
+ <button class="go" id="pickOk">Pôr na fila</button><button class="quiet" id="pickNo">Cancelar</button></dialog>
 <script src="karaoke-lib/peerjs.min.js"></script>
 <script>
 {
@@ -56,12 +68,28 @@ function net(){const ok=live();$('net').hidden=!!ok;if(!ok)$('net').textContent=
 function join(){
   if(!/^karaoke-\w+$/.test(room()))return net();tried++;const old=peer;con=null;old?.destroy();const p=peer=new Peer();
   p.on('open',()=>{if(peer!==p)return;const c=p.connect(room(),{reliable:true});c.on('open',()=>{if(peer===p){con=c;seen=Date.now();tried=0;net()}});
-    c.on('data',m=>{if(peer!==p||!m)return;seen=Date.now();if(m.t==='msg')$('msg').textContent=String(m.x);if(m.t==='state'){const s=JSON.stringify(m);if(s!==st?.raw){st={...m,raw:s};draw()}net()}});c.on('close',()=>{if(con===c)con=null;net()})});
+    c.on('data',m=>{if(peer!==p||!m)return;seen=Date.now();if(m.t==='msg'){$('msg').textContent=String(m.x);toast(String(m.x))}if(m.t==='rec')got(m);if(m.t==='state'){const s=JSON.stringify(m);if(s!==st?.raw){const l=st?.last,q=JSON.stringify(st?.queue);st={...m,raw:s};draw();if(tab==='descobrir'){if(l!==st.last&&kind!=='sim')kinds();if(q!==JSON.stringify(st.queue))recs()}}net()}});c.on('close',()=>{if(con===c)con=null;net()})});
   p.on('error',()=>net())}
+// ---- Descobrir
+const KINDS=[['alta','Em alta'],['sim',''],['sertanejo','Sertanejo'],['pagode','Pagode e samba'],['mpb','MPB'],['axe','Axé'],['forro','Forró e piseiro'],['rock','Rock nacional'],['pop','Pop brasileiro'],['funk','Funk'],['retro','Anos 80 e 90'],['gringa','Internacionais']];
+let kind='',items=[],shown=12,sel=null,toastT=0;
+function toast(x){if(tab==='fila')return;$('toast').textContent=x;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,4000)}
+function kinds(){$('kinds').replaceChildren(...KINDS.filter(([k])=>k!=='sim'||st?.last).map(([k,n])=>{const b=el('button','',k==='sim'?'Parecidas com '+st.last:n);b.setAttribute('aria-pressed',k===kind);b.onclick=()=>ask(k);return b}))}
+function ask(k){if(!live()){$('recMsg').textContent='Sem ligação com o computador agora. Tente de novo em instantes.';return}kind=k;items=[];shown=12;con.send({a:'rec',k});recs();$('recMsg').textContent='Buscando no YouTube…';const x=$('kinds').scrollLeft;kinds();$('kinds').scrollLeft=x}
+function got(m){if(m.k!==kind)return;items=Array.isArray(m.items)?m.items:[];$('recMsg').textContent=m.why||(kind==='alta'?'As mais ouvidas no YouTube Brasil agora. Eu procuro o karaokê da que vocês escolherem.':'As mais vistas primeiro.');recs()}
+function recs(){const inQ=new Set((st?.queue||[]).map(q=>q.v));$('more').hidden=items.length<=shown;
+  $('recs').replaceChildren(...items.slice(0,shown).map(x=>{const li=el('li'),d=el('div'),i=el('img'),b=el('button','',inQ.has(x.id)?'Já está na fila':'Quero cantar');i.alt='';i.loading='lazy';i.onerror=()=>i.style.visibility='hidden';i.src='https://i.ytimg.com/vi/'+encodeURIComponent(x.id)+'/mqdefault.jpg';
+    b.disabled=inQ.has(x.id);b.setAttribute('aria-label',b.textContent+': '+x.t);b.onclick=()=>{sel=x;$('pickT').textContent=x.t;chips();$('sheet').showModal()};
+    d.append(el('strong','',x.t),el('span','',[x.ch,x.n].filter(Boolean).join(' · ')),b);li.append(i,d);return li}))}
+$('more').onclick=()=>{shown+=12;recs()};$('pickNo').onclick=()=>$('sheet').close();$('sheet').onclick=e=>{if(e.target===$('sheet'))$('sheet').close()};
+$('addF2').onsubmit=e=>{e.preventDefault();add('newName2')};
+$('pickOk').onclick=()=>{add('newName2');$('sheet').close();if(send({a:'pick',id:sel.id,who:on}))toast('Enviando…');else toast('Sem ligação com o computador agora.')};
+let tab='fila';function go(t){tab=t;document.querySelectorAll('[data-tab]').forEach(e=>e.hidden=e.dataset.tab!==t);document.querySelectorAll('[data-go]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.go===t));$('toast').hidden=true;scrollTo(0,0);if(t==='descobrir'){kinds();if(!items.length)ask(kind||'alta')}}
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
 let last=0;const keep=()=>{net();if(!live()&&Date.now()-last>(tried>4?9000:6000)){last=Date.now();join()}};
 setInterval(keep,1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)keep()});addEventListener('hashchange',()=>{tried=0;last=0;keep()});
-function chips(){const all=[...new Set([...mine,...(st?.singers||[])])];$('chips').replaceChildren(...all.map(n=>{const b=el('button','',n);b.setAttribute('aria-pressed',on.includes(n));b.onclick=()=>{on=on.includes(n)?on.filter(x=>x!==n):[...on,n].slice(-2);chips()};return b}))}
-function add(){const n=$('newName').value.trim();if(!n)return;if(!mine.includes(n))mine.push(n);if(!on.includes(n))on=[...on,n].slice(-2);$('newName').value='';try{localStorage.setItem('karaoke-nomes',JSON.stringify(mine.slice(-20)))}catch{}chips()}
+function chips(){const all=[...new Set([...mine,...(st?.singers||[])])];for(const c of ['chips','chips2'])$(c).replaceChildren(...all.map(n=>{const b=el('button','',n);b.setAttribute('aria-pressed',on.includes(n));b.onclick=()=>{on=on.includes(n)?on.filter(x=>x!==n):[...on,n].slice(-2);chips()};return b}))}
+function add(f='newName'){const n=$(f).value.trim();if(!n)return;if(!mine.includes(n))mine.push(n);if(!on.includes(n))on=[...on,n].slice(-2);$(f).value='';try{localStorage.setItem('karaoke-nomes',JSON.stringify(mine.slice(-20)))}catch{}chips()}
 $('addF').onsubmit=e=>{e.preventDefault();add()};
 $('enq').onclick=()=>{add();const song=$('song').value.trim();if(!on.length&&!song){$('msg').textContent='Escolha quem canta ou escreva a música.';return}if(send({a:'add',who:on,song})){$('msg').textContent='Enviando…';$('song').value='';on=[];chips()}};
 function draw(){
@@ -75,7 +103,7 @@ function draw(){
     if(!q.vid){const g=el('form','add'),x=el('input'),k=el('button','','Usar');x.placeholder='Link do YouTube';x.setAttribute('aria-label','Link do vídeo de '+q.who);g.append(x,k);g.onsubmit=e=>{e.preventDefault();if(send({a:'link',id:q.id,url:x.value})){x.value='';x.blur()}};li.append(g)}
     if(i)r.append(B('Subir',{a:'up',id:q.id}));if(i<st.queue.length-1)r.append(B('Descer',{a:'down',id:q.id}));r.append(B('Tirar',{a:'rm',id:q.id}));if(q.alts)r.append(B('Trocar vídeo',{a:'swap',id:q.id}));li.append(r);return li}));
   $('log').replaceChildren(...(st.log.length?st.log.map((e,i)=>{const li=el('li'),d=el('div');d.append(el('strong','',e.who),el('span','',e.song));li.append(el('b','num',i+1),d,el('b','num',e.score));return li}):[el('p','note','Ninguém cantou ainda.')]));net()}
-chips();keep();
+chips();keep();go('fila');
 }
 </script>
 </body>
