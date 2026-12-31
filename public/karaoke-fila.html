@@ -49,7 +49,7 @@ dialog{border:0;padding:24px 20px calc(24px + env(safe-area-inset-bottom));margi
  <button class="go" id="enq">Pôr na fila</button><p class="note" id="msg" role="status"></p></section>
 <section id="list" data-tab="fila"><h2>Fila</h2><p class="note" id="none">Fila vazia.</p><ol id="queue"></ol></section>
 <section data-tab="descobrir" hidden><h2>Parecidas com as que vocês cantaram</h2><p class="note" id="recMsg" role="status"></p><ol id="recs"></ol><button id="more" hidden>Mostrar mais</button></section>
-<section id="rank" data-tab="ranking" hidden><h2>Ranking da noite</h2><div class="row" id="segR"><button id="rAll">Geral</button><button id="rSong">Por música</button></div><ol id="log"></ol></section>
+<section id="rank" data-tab="ranking" hidden><h2>Ranking da noite</h2><div class="row" id="segR"><button id="rAll">Geral</button><button id="rSong">Por música</button></div><button id="podB" style="margin-top:14px">Mostrar o pódio na TV</button><ol id="log"></ol></section>
 </main>
 <nav id="tabs"><button data-go="fila">Fila</button><button data-go="descobrir">Sugestões</button><button data-go="ranking">Ranking</button></nav>
 <div id="toast" role="status" hidden></div>
@@ -72,7 +72,7 @@ async function relay(room,mine,theirs,got){
     c.on('message',async(_,p)=>{try{p=new Uint8Array(p);got(JSON.parse(D.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:p.slice(0,12)},key,p.slice(12)))))}catch{}});return c});
   return{up:()=>cs.some(c=>c.connected),close:()=>cs.forEach(c=>c.end(true)),wake:()=>cs.forEach(c=>c.connected||c.reconnect()),
     send:async m=>{const iv=crypto.getRandomValues(new Uint8Array(12)),x=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,E.encode(JSON.stringify(m)))),o=new Uint8Array(12+x.length);o.set(iv);o.set(x,12);for(const c of cs)if(c.connected)c.publish(base+theirs,o)}}}
-const VER=3;/* igual ao do computador; se ele for mais novo, o celular recarrega sozinho */let rl=null,rlFor='',ses=0,seq=0;const cid=crypto.getRandomValues(new Uint32Array(3)).join('-');
+const VER=4;/* igual ao do computador; se ele for mais novo, o celular recarrega sozinho */let rl=null,rlFor='',ses=0,seq=0;const cid=crypto.getRandomValues(new Uint32Array(3)).join('-');
 const room=()=>location.hash.slice(1),live=()=>(con?.open||rl?.up?.())&&Date.now()-seen<11000;
 const out=m=>{m={...m,cid,mid:crypto.getRandomValues(new Uint32Array(2)).join('-')};if(con?.open)try{con.send(m)}catch{}rl?.send?.(m)};
 function hear(m){if(!m||typeof m!=='object'||m.to&&m.to!==cid)return;seen=Date.now();tried=0;if(m.ver>VER){try{if(sessionStorage.getItem('v')!=m.ver){sessionStorage.setItem('v',m.ver);location.reload();return}}catch{}}if(m.t==='msg'){$('msg').textContent=String(m.x);toast(String(m.x))}if(m.t==='rec')got(m);
@@ -113,11 +113,11 @@ $('enq').onclick=()=>{if(!add())return;const song=$('song').value.trim();if(!on.
   if(send({a:'add',who:on,song})){$('msg').textContent='Enviando…';$('song').value='';on=[];chips()}};
 let byWho=true;
 function draw(){
-  const B=(t,m,c)=>{const b=el('button',c,t);b.onclick=()=>send(m);return b},n=st.now,q0=st.queue[0],p=$('nowT');p.replaceChildren();
+  const B=(t,m,c)=>{const b=el('button',c,t);b.onclick=()=>send(m);return b},n=st.now,q0=st.queue[0],p=$('nowT');p.replaceChildren();$('podB').hidden=!st.log.length;$('podB').disabled=!!st.big||st.mode==='live'||st.mode==='calib';$('podB').onclick=()=>send({a:'podium'});
   const two=(a,b)=>p.append(a,el('strong','',b));
-  if(st.mode==='live')two('Cantando agora',[n.who,n.song].filter(Boolean).join(', '));else if(st.mode==='calib')p.append('Medindo o playback. Ninguém canta agora.');
+  if(st.big)two('Olhem para a TV',st.big==='pod'?'Pódio da noite':st.bigEnd?'Feliz ano novo!':'Contagem regressiva');else if(st.mode==='live')two('Cantando agora',[n.who,n.song].filter(Boolean).join(', '));else if(st.mode==='calib')p.append('Medindo o playback. Ninguém canta agora.');
   else{if(st.score&&n)two('Nota de '+n.who,st.score);if(q0)p.append(el('span','',st.auto?'A seguir, em '+st.auto+' segundos: '+q0.who:'A seguir: '+q0.who));else if(!st.score)p.append('Ninguém na fila. Ponha a primeira música!')}
-  $('ctl').replaceChildren(...(st.mode==='live'?[B('Acabou, quero a nota',{a:'stop'},'big'),B('Cancelar',{a:'cancel'})]:st.mode==='calib'||!q0?[]:[B('Chamar para cantar',{a:'call'},'big'),...(st.auto?[B('Esperar',{a:'wait'})]:[])]));
+  $('ctl').replaceChildren(...(st.big?st.bigEnd?[B('Voltar ao karaokê',{a:'close'},'big')]:[]:st.mode==='live'?[B('Acabou, quero a nota',{a:'stop'},'big'),B('Cancelar',{a:'cancel'})]:st.mode==='calib'||!q0?[]:[B('Chamar para cantar',{a:'call'},'big'),...(st.auto?[B('Esperar',{a:'wait'})]:[])]));
   chips();$('none').hidden=!!q0;
   const f=document.activeElement;if(!($('queue').contains(f)&&f.value))$('queue').replaceChildren(...st.queue.map((q,i)=>{const li=el('li'),r=el('div','row');li.append(el('strong','',(i+1)+'. '+q.who),el('span','',q.song||'Música a escolher'),el('span','note',q.sub));
     if(!q.vid){const g=el('form','add'),x=el('input'),k=el('button','','Usar');x.placeholder='Link do YouTube';x.setAttribute('aria-label','Link do vídeo de '+q.who);g.append(x,k);g.onsubmit=e=>{e.preventDefault();if(send({a:'link',id:q.id,url:x.value})){x.value='';x.blur()}};li.append(g)}

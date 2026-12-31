@@ -53,6 +53,15 @@ main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;
 section{background:var(--card);border-radius:28px;padding:clamp(22px,2.6vw,36px)}
 .f{margin-top:24px}.f>label,.lab{display:block;font-weight:600;margin-bottom:10px}
 #chips button.plus,#chips2 button.plus{background:none;border:1.5px dashed #b9b9c0}button.rm{background:#fdeaea;color:#a3141f}button.rm:hover{background:#fbd5d5}
+#big{position:fixed;inset:0;z-index:20;color:#fff;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.5vh;padding:4vh 4vw 96px;overflow:hidden;background:radial-gradient(ellipse 70% 60% at 50% 108%,#5b401b 0,#5b401b00 100%),#050507}
+#big canvas{position:absolute;inset:0;width:100%;height:100%}#big>*:not(canvas){position:relative}#bigT{font-size:clamp(22px,3.6vw,54px);font-weight:600;letter-spacing:-.03em;color:#e6e6ea}
+#bigN{font-size:clamp(110px,min(34vw,52vh),560px);font-weight:700;line-height:.92;letter-spacing:-.06em;font-variant-numeric:tabular-nums;background:var(--lux);-webkit-background-clip:text;background-clip:text;color:transparent;padding:0 .08em .05em}#bigN.word{font-size:clamp(56px,15vw,300px)}
+#big #bigX{position:absolute;bottom:28px;left:50%;transform:translateX(-50%);background:#ffffff1f;color:#fff}
+#pod{display:flex;align-items:flex-end;justify-content:center;gap:clamp(8px,1.6vw,24px);width:min(100%,1100px);height:62vh}#pod>div{flex:1 1 0;display:flex;flex-direction:column;justify-content:flex-end;height:100%}
+#pod .w{opacity:0;transform:translateY(24px);transition:opacity .7s,transform .7s cubic-bezier(.2,.9,.2,1)}#pod .in .w{opacity:1;transform:none}#pod strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:clamp(20px,3.2vw,46px);line-height:1.1;letter-spacing:-.03em;overflow-wrap:anywhere;padding-bottom:.08em}#pod .w span{display:block;font-size:clamp(17px,2vw,28px);color:#c9c9cf;margin:4px 0 14px;font-variant-numeric:tabular-nums}
+#pod .b{height:0;border-radius:24px 24px 0 0;background:linear-gradient(180deg,#3a3a42,#17171b);font-size:clamp(40px,7vw,110px);font-weight:700;letter-spacing:-.05em;line-height:1;padding-top:.22em;overflow:hidden;transition:height 1s cubic-bezier(.2,.9,.2,1)}#pod .in .b{height:var(--h)}#pod .p1 .b{background:linear-gradient(180deg,#ffe9b8,#c9964a 70%,#7c5019);color:#2a1a05}
+#pill{position:absolute;top:18px;left:50%;transform:translateX(-50%);z-index:3;background:#ffffff1f;border-radius:999px;padding:9px 18px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}#show.v #pill{display:none}
+.sw{display:flex;align-items:center;gap:12px;min-height:44px;font-weight:500}.sw input{width:22px;height:22px;accent-color:#b07a2a}
 .two{display:grid;grid-template-columns:1.4fr 1fr;gap:10px;margin-top:28px}.two button{min-height:58px}
 #lvl{height:10px;margin-top:16px;background:var(--fill)}#lvl i{transition:none}
 input[type=range]{width:100%;height:44px;accent-color:#b07a2a}
@@ -78,9 +87,10 @@ summary::after{content:"";width:9px;height:9px;border:solid var(--soft);border-w
 </head>
 <body>
 <div id="show">
+<div id="big" hidden><canvas id="cv2" aria-hidden="true"></canvas><div id="bigT" role="status"></div><div id="bigN"></div><div id="pod" hidden></div><button id="bigX">Voltar ao karaokê</button></div>
 <div id="tv"><div id="yt"></div></div>
 <div id="stage">
- <button id="full">Tela cheia</button><div id="qr" hidden><div class="q"></div>Entre na fila pelo celular</div>
+ <button id="full">Tela cheia</button><div id="pill" hidden></div><div id="qr" hidden><div class="q"></div>Entre na fila pelo celular</div>
  <canvas id="cv" aria-hidden="true"></canvas>
  <div class="view" id="idle">
   <svg viewBox="0 0 420 620" aria-hidden="true"><defs>
@@ -120,6 +130,8 @@ summary::after{content:"";width:9px;height:9px;border:solid var(--soft);border-w
   <p>Leia o código com a câmera do celular. Quem ler pode pôr músicas na fila e chamar o próximo.</p>
   <div class="row" style="margin-top:12px"><button id="open">Conectar celulares</button><button id="close" class="quiet" hidden>Desconectar todos</button></div>
   <p class="note" id="roomMsg" role="status"></p><div id="qrs" hidden><div class="q"></div></div><p class="note" id="roomUrl" style="overflow-wrap:anywhere"></p></details>
+ <details id="nyBox"><summary>Contagem da meia-noite</summary><p>No último minuto do ano, a contagem toma a tela sozinha, pelo relógio deste computador. Se alguém estiver cantando, a música para e volta para o começo da fila.</p>
+  <label class="sw"><input type="checkbox" id="nyOn"> Mostrar a contagem à meia-noite</label><button id="nyTest" style="margin-top:8px">Ver um teste de 10 segundos</button><p class="note" id="nyMsg" role="status"></p></details>
  <details id="keyBox"><summary id="keyS">Ligar a busca pelo nome</summary>
   <p>Para achar o vídeo sozinha, a página precisa de uma chave gratuita do Google. É uma vez só.</p>
   <ol class="steps"><li><b>1</b><a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">Abra a YouTube Data API v3</a>, escolha um projeto e aperte Ativar.</li>
@@ -140,7 +152,7 @@ summary::after{content:"";width:9px;height:9px;border:solid var(--soft);border-w
  <div class="row between" id="rankH"><h2>Ranking da noite</h2><button class="quiet" id="clear" hidden>Zerar</button></div>
  <div id="ask" class="row" hidden style="margin-top:12px"><span>Apagar todas as notas?</span><button id="yes">Apagar</button><button class="quiet" id="no">Manter</button></div>
  <div id="undoB" class="row" hidden style="margin-top:12px"><span>Nota apagada.</span><button id="undo">Desfazer</button></div>
- <p id="empty" class="note">Ninguém cantou ainda. Quem abre a noite?</p><div class="row" id="segR" hidden style="margin-top:14px"><button id="rAll">Geral</button><button id="rSong">Por música</button></div><ol id="top"></ol><ol id="list"></ol>
+ <p id="empty" class="note">Ninguém cantou ainda. Quem abre a noite?</p><div class="row" id="segR" hidden style="margin-top:14px"><button id="rAll">Geral</button><button id="rSong">Por música</button></div><button id="podB" hidden style="margin-top:14px">Mostrar o pódio na TV</button><ol id="top"></ol><ol id="list"></ol>
  <button class="quiet" id="reset" style="margin-top:20px;padding:0">Zerar tudo</button>
  <div id="askAll" hidden style="margin-top:12px"><p>Apagar a fila, o ranking, os nomes e as sugestões? A chave do YouTube, o microfone e os celulares conectados continuam.</p><div class="row" style="margin-top:12px"><button class="rm" id="yesAll">Apagar tudo</button><button id="noAll">Manter</button></div></div>
  <div id="undoAllB" class="row" hidden style="margin-top:12px"><span>Tudo zerado.</span><button id="undoAll">Desfazer</button></div>
@@ -205,7 +217,7 @@ const $=i=>document.getElementById(i),br=n=>n.toFixed(1).replace('.',','),calm=m
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const NAMES=['Afinação','Firmeza','Presença','Expressão'];
 const J={mole:['Bonzinho','Tia que ama todo mundo: ninguém sai com menos de 55.'],justo:['Justo','Valoriza quem acerta, sem humilhar ninguém.'],duro:['Carrasco','Sem dó. Passar de 80 aqui é para poucos.']};
-const S=Object.assign({singers:[],on:[],song:'',judge:'justo',sens:0,floor:null,dev:'',log:[],queue:[],key:'',room:''},(()=>{try{return JSON.parse(localStorage.getItem('karaoke-virada'))||{}}catch{return{}}})());
+const S=Object.assign({singers:[],on:[],song:'',judge:'justo',sens:0,floor:null,dev:'',log:[],queue:[],key:'',room:'',ny:true},(()=>{try{return JSON.parse(localStorage.getItem('karaoke-virada'))||{}}catch{return{}}})());
 const save=()=>{try{localStorage.setItem('karaoke-virada',JSON.stringify(S))}catch{}};
 let mode='idle',ctx,stream,an,buf,timer,last=null,frames=[],trail=[],calib=null,removed=null,sparks=[],streak=0,lastOff=0,lock=null,silent=0,run=0,cur=null,ending=null,hush=0,act=0,beatAt=0,pl=null,plReady=null,ctPos=-1,ctAt=0,called=0,nextAt=0,playing=null,auto=false,doneAt=0,peer=null,conns=new Set(),pushT=0,qid=Date.now();
 for(const id of ['mLive','mDone'])$(id).innerHTML=NAMES.map(n=>`<div><b>${n}</b><div class="bar"><i></i></div></div>`).join('');
@@ -227,7 +239,7 @@ function overall(){const m=new Map();for(const e of S.log)for(const n of e.p||(e
 let byWho=true;
 function ranking(){
   for(const[i,v]of[['rAll',true],['rSong',false]]){$(i).setAttribute('aria-pressed',byWho===v);$(i).onclick=()=>{byWho=v;ranking()}}
-  $('segR').hidden=!S.log.length;$('top').hidden=!byWho;$('list').hidden=byWho;
+  $('segR').hidden=$('podB').hidden=!S.log.length;$('top').hidden=!byWho;$('list').hidden=byWho;
   $('top').replaceChildren(...overall().map((e,i)=>{const li=el('li'),d=el('div');d.append(el('strong','',e.who),el('span','',e.sub));li.append(el('div','num',i+1),d,el('div','num',br(e.score)));return li}));
   const r=[...S.log].sort((a,b)=>b.score-a.score);$('empty').hidden=!!r.length;$('clear').hidden=!r.length;
   push();$('list').replaceChildren(...r.map((e,i)=>{const li=el('li'),d=el('div'),x=el('button','','×');d.append(el('strong','',e.who),el('span','',[e.song,'jurado '+(J[e.judge]?.[0]||'').toLowerCase()].filter(Boolean).join(', ')));
@@ -313,7 +325,7 @@ function act1(q,a){const Q=S.queue,i=Q.indexOf(q);if(i<0)return;
 function put(q){return fill(q).then(o=>{S.queue.push(...o);save();queue();if(S.key&&q.song&&!vid(q)&&o[0]===q)find(q);return o.length>1?o.length+' músicas entraram na fila.':label(q)+' entrou na fila, posição '+S.queue.length+'.'})}
 // ---- Celulares: ligação direta (WebRTC); o servidor do PeerJS só apresenta um aparelho ao outro
 const sub=q=>q.busy?'Procurando o vídeo…':q.why?q.why:vid(q)?[q.song&&q.song!==vid(q).t?vid(q).t:'',vid(q).ch,vid(q).n!=null?views(vid(q).n):''].filter(Boolean).join(' · '):'Sem vídeo: cole o link, ou toque a música na TV.';
-const VER=3;function snap(){return{t:'state',ver:VER,mode,auto:nextAt?Math.max(1,Math.ceil((nextAt-performance.now())/1000)):0,now:cur&&mode!=='idle'?{who:label(cur),song:name(cur)}:null,score:mode==='done'&&doneAt?$('final').textContent:'',singers:S.singers,last:sung().map(x=>x.n).join('|'),
+const VER=4;function snap(){return{t:'state',ver:VER,big,bigEnd:big==='pod'||nyDone,mode,auto:nextAt?Math.max(1,Math.ceil((nextAt-performance.now())/1000)):0,now:cur&&mode!=='idle'?{who:label(cur),song:name(cur)}:null,score:mode==='done'&&doneAt?$('final').textContent:'',singers:S.singers,last:sung().map(x=>x.n).join('|'),
   queue:S.queue.map(q=>({id:q.qid??=++qid,who:label(q),song:name(q),sub:sub(q),vid:!!vid(q),v:vid(q)?.id||'',alts:(q.vids?.length||0)>1})),top:overall().slice(0,40).map(e=>({who:e.who,song:e.sub,score:br(e.score)})),log:[...S.log].sort((a,b)=>b.score-a.score).slice(0,30).map(e=>({who:e.who,song:e.song,score:br(e.score)}))}}
 // ---- Ponte pela internet: funciona em qualquer rede. O servidor só vê texto cifrado; a chave sai do código do QR.
 const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
@@ -345,6 +357,8 @@ async function remote(c,m){
   if(m.a==='call')return S.queue.length&&mode!=='live'&&mode!=='calib'?$('call').click():0;
   if(m.a==='stop')return mode==='live'?$('stop').click():0;
   if(m.a==='cancel')return mode==='live'?$('cancel').click():0;
+  if(m.a==='podium'){if(!podium())say(S.log.length?'Espere a música acabar para mostrar o pódio.':'Ninguém cantou ainda.');return}
+  if(m.a==='close')return big&&(big==='pod'||nyDone)?closeBig():0;
   if(m.a==='wait')return $('wait').click();
   const q=S.queue.find(q=>q.qid===m.id);if(!q)return;
   if(['up','down','rm','swap'].includes(m.a))act1(q,m.a);
@@ -452,7 +466,7 @@ function tick(){
   }
 }
 function second(){
-  if(nextAt)count();else if(auto&&mode==='done'&&doneAt&&performance.now()-doneAt>4000&&vid(S.queue[0])&&!S.queue[0].busy){nextAt=performance.now()+15000;$('wait').hidden=false;count();push()}if(mode!=='live')return;const t=Math.floor(act);$('clock').textContent=Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
+  if(nextAt)count();else if(auto&&!big&&nyLeft()>300&&mode==='done'&&doneAt&&performance.now()-doneAt>4000&&vid(S.queue[0])&&!S.queue[0].busy){nextAt=performance.now()+15000;$('wait').hidden=false;count();push()}if(mode!=='live')return;const t=Math.floor(act);$('clock').textContent=Math.floor(t/60)+':'+String(t%60).padStart(2,'0')+(nyLeft()<=600&&nyLeft()>0?' · meia-noite em '+mmss(nyLeft()):'');
   const g=grade(frames,S.judge);if(g){meters('mLive',g.parts);lastOff=g.off}
   // Fim da música: 6 s bem abaixo do nível do playback, medido na própria música.
   let left=null;
@@ -467,7 +481,7 @@ function second(){
 }
 setInterval(second,1000);
 function show(m){mode=m;nextAt=0;$('wait').hidden=true;$('call').textContent='Chamar para cantar';$('show').classList.toggle('v',m==='calib'||m==='live'&&!!vid(cur));if(m==='idle'||m==='done')halt();for(const v of ['idle','live','done'])$(v).hidden=v!==(m==='calib'?'live':m);$('bar').hidden=m!=='live';for(const b of ['start','cal','off','dev'])$(b).disabled=m==='live'||m==='calib';ending=null;$('notyet').hidden=true;queue();if(m!=='live'&&m!=='calib'){lock?.release?.().catch(()=>{});lock=null}}
-async function sing(q,from){if(mode==='live'||mode==='calib'||sing.busy)return false;sing.busy=true;nextAt=0;const ready=await mic();sing.busy=false;if(!ready)return false;if(from!=null)S.queue.splice(S.queue.indexOf(q),1);err('');cur=q;playing=null;auto=true;doneAt=0;save();$('qmsg').textContent='';hush=0;calib=null;$('cal').disabled=false;run++;
+async function sing(q,from){if(mode==='live'||mode==='calib'||sing.busy)return false;if(big){if(big==='ny'&&!nyDone)return false;closeBig()}sing.busy=true;nextAt=0;const ready=await mic();sing.busy=false;if(!ready)return false;if(from!=null)S.queue.splice(S.queue.indexOf(q),1);err('');cur=q;playing=null;auto=true;doneAt=0;save();$('qmsg').textContent='';hush=0;calib=null;$('cal').disabled=false;run++;
   frames=[];trail=[];sparks=[];streak=0;lastOff=0;act=0;meters('mLive');$('clock').textContent='0:00';$('say').textContent='Valendo!';
   $('who').textContent=label(q);$('what').textContent=name(q);show('live');wake();$('stage').scrollIntoView({behavior:calm?'auto':'smooth',block:vid(q)?'end':'start'});
   if(vid(q)){$('say').textContent='Carregando o vídeo';const id=run;try{await player();if(id===run&&mode==='live')load(vid(q))}catch(e){if(id===run&&mode==='live'){giveUp();err(e.message)}}}
@@ -496,6 +510,41 @@ $('stop').onclick=()=>{
   const roll=()=>{if(id!==run)return;const k=ms?(performance.now()-b)/ms:1;
     if(k<1){$('final').textContent=br(Math.random()*60+40);setTimeout(roll,60);return}
     $('final').textContent=br(g.score);$('verdict').textContent=words(g.score);meters('mDone',g.parts);ranking();doneAt=performance.now();push();if(!calm&&g.score>=60)for(let i=0;i<5;i++)setTimeout(()=>id===run&&burst(),i*450)};roll()};
+
+// ---- Telas especiais: contagem da meia-noite e pódio
+let big='',nyT=0,nyLast=-1,nyDone=false,nyTestOn=false,bigRun=0,fw=[],fwAt=0,fwOn=false;
+const nextYear=()=>{const d=new Date();return new Date(d.getFullYear()+1,0,1)};let nyAt=nextYear(),nyShut=false;
+const nyLeft=()=>S.ny&&!nyShut?(nyAt-Date.now())/1000:1e9,mmss=x=>Math.floor(x/60)+':'+String(Math.floor(x%60)).padStart(2,'0');
+function sound(){try{ctx??=new(window.AudioContext||window.webkitAudioContext)();ctx.resume();return ctx}catch{}}
+function tone(f,d,v=.3,at=0){const c=sound();if(!c)return;const o=c.createOscillator(),g=c.createGain(),t=c.currentTime+at;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(c.destination);o.start(t);o.stop(t+d+.05)}
+function boom(){const c=sound();if(!c)return;const b=c.createBuffer(1,c.sampleRate*.9,c.sampleRate),x=b.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=(Math.random()*2-1)*(1-i/x.length)**3;const s=c.createBufferSource(),l=c.createBiquadFilter(),g=c.createGain();l.type='lowpass';l.frequency.value=260+Math.random()*300;g.gain.value=.5;s.buffer=b;s.connect(l).connect(g).connect(c.destination);s.start()}
+function openBig(k){if(mode==='live')giveUp();else if(mode==='calib'){calib=null;cur=null;show('idle')}auto=false;nextAt=0;$('wait').hidden=true;$('call').textContent='Chamar para cantar';big=k;bigRun++;fw=[];fwOn=false;$('big').hidden=false;$('pod').hidden=k!=='pod';$('bigN').hidden=k==='pod';$('bigN').className='';wake();requestAnimationFrame(paint);push()}
+function closeBig(){if(!big)return;if(big==='ny'&&!nyTestOn){nyShut=true}big='';bigRun++;fwOn=false;nyTestOn=false;$('big').hidden=true;push()}
+$('bigX').onclick=closeBig;document.addEventListener('keydown',e=>{if(e.key==='Escape')closeBig()});
+function countdown(at,test){openBig('ny');nyTestOn=test;nyT=at;nyLast=-1;nyDone=false}
+setInterval(()=>{
+  const L=nyLeft();if(L<-3600){nyAt=nextYear();nyShut=false}
+  const soon=L<=600&&L>0&&!big;$('pill').hidden=!soon||mode==='live';if(soon)$('pill').textContent='Meia-noite em '+mmss(L)+(L<=300&&S.queue.length?'. A fila volta depois':'');
+  if(soon&&L<=300&&nextAt){nextAt=0;$('wait').hidden=true;$('call').textContent='Chamar para cantar'}
+  if(L<=60&&L>0&&!(big==='ny'&&!nyTestOn))countdown(+nyAt,false);
+  if(big!=='ny'||nyDone)return;const x=Math.ceil((nyT-Date.now())/1000);if(x===nyLast)return;nyLast=x;
+  if(x>0){$('bigT').textContent=(nyTestOn?'Teste. ':'')+'Faltam para '+nyAt.getFullYear();$('bigN').textContent=x;if(x<=10)tone(x<=3?880:587,.35,.35);if(!calm)$('bigN').animate([{transform:'scale(1.12)',opacity:.5},{transform:'none',opacity:1}],{duration:350,easing:'ease-out'})}
+  else{nyDone=true;$('bigT').textContent='Feliz';$('bigN').className='word';$('bigN').textContent=nyAt.getFullYear()+'!';fwOn=true;[523,659,784,1047,1319].forEach((f,i)=>tone(f,i>3?2:.5,.32,i*.13));push()}
+},100);
+$('nyOn').checked=S.ny;$('nyOn').onchange=e=>{S.ny=e.target.checked;nyShut=false;save()};
+$('nyTest').onclick=()=>{if(mode==='live'||mode==='calib'){$('nyMsg').textContent='Espere a música acabar para testar.';return}$('nyMsg').textContent='';countdown(Date.now()+10000,true)};
+function podium(){
+  if(mode==='live'||mode==='calib'||big)return false;const t=overall().slice(0,3);if(!t.length)return false;openBig('pod');const id=bigRun;$('bigT').textContent='E no pódio desta noite…';
+  const els=t.map((e,i)=>{const d=el('div','p'+(i+1)),w=el('div','w'),b=el('div','b',i+1);w.append(el('strong','',e.who),el('span','','Média '+br(e.score)));b.style.setProperty('--h',['38vh','26vh','17vh'][i]);d.append(w,b);return d});
+  $('pod').replaceChildren(...[els[1],els[0],els[2]].filter(Boolean));let at=calm?0:1400;const later=(f,ms)=>setTimeout(()=>{if(id===bigRun)f()},ms);
+  for(let i=t.length-1;i>=0;i--){if(i===0&&!calm){const k=at;later(()=>{$('bigT').textContent='E em primeiro lugar…';drum(2600)},k);at+=2700}
+    later(()=>{els[i].className+=' in';if(i)tone(i===2?440:554,.6);else{$('bigT').textContent=t[0].who+' é a voz da noite!';fwOn=true}},at);at+=calm?0:2200}
+  return true}
+$('podB').onclick=podium;
+const c2=$('cv2'),p2=c2.getContext('2d');
+function paint(){if(!big)return;requestAnimationFrame(paint);const d=Math.min(2,devicePixelRatio||1),W=c2.clientWidth,Z=c2.clientHeight;if(c2.width!==Math.round(W*d)||c2.height!==Math.round(Z*d)){c2.width=Math.round(W*d);c2.height=Math.round(Z*d)}p2.setTransform(d,0,0,d,0,0);p2.clearRect(0,0,W,Z);if(calm)return;const now=performance.now();
+  if(fwOn&&now>fwAt){fwAt=now+(big==='ny'?330:700)+Math.random()*400;const x=W*(.06+Math.random()*.88),y=Z*(.08+Math.random()*.5),c=pick(['#ffd98a','#fff4dc','#f2b8a0','#dfe3ee','#ffc24d']),z=Math.min(2.4,.8+Z/700);if(big==='ny')boom();for(let i=0;i<72;i++){const a=i/72*6.283,v=(i%3?3.3:1.8)*z*(.85+Math.random()*.3);fw.push({x,y,u:Math.cos(a)*v,v:Math.sin(a)*v,l:1,c})}}
+  p2.lineWidth=2.2;p2.lineCap='round';fw=fw.filter(p=>p.l>0);for(const p of fw){p.x+=p.u;p.y+=p.v;p.u*=.982;p.v=p.v*.982+.025;p.l-=.01;p2.globalAlpha=Math.max(0,p.l);p2.strokeStyle=p.c;p2.beginPath();p2.moveTo(p.x-p.u*8*p.l,p.y-p.v*8*p.l);p2.lineTo(p.x,p.y);p2.stroke()}p2.globalAlpha=1}
 
 const cv=$('cv'),g2=cv.getContext('2d');let w=0,h=0;
 const ro=new ResizeObserver(()=>{const d=Math.min(2,devicePixelRatio||1);w=cv.clientWidth;h=cv.clientHeight;cv.width=w*d;cv.height=h*d;g2.setTransform(d,0,0,d,0,0)});ro.observe(cv);
