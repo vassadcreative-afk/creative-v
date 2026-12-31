@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fila do karaokê</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Outfit:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#4d0719;--deep:#30030f;--red:#a5122f;--ink:#fff1e6;--soft:#f3b9ae;--hot:#ff6a45;--cy:#7ff2df}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Outfit,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:"Bowlby One",Impact,sans-serif;font-weight:400;line-height:1.05;margin:0}
+h2{font-size:24px}p{margin:0}
+[hidden]{display:none!important}
+
+main{max-width:640px;margin:auto}section{padding:22px 16px}h2{margin-bottom:12px}
+#now{background:var(--red)}#now p{font-size:19px;overflow-wrap:anywhere}#now strong{display:block;font-size:26px;line-height:1.2}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+label,.lab{display:block;font-weight:600;margin:16px 0 8px}
+input{font:inherit;color:var(--ink);background:var(--deep);border:2px solid #8f2a41;border-radius:10px;min-height:48px;padding:0 14px;width:100%}input::placeholder{color:#d59a93}
+button{font:inherit;font-weight:600;color:var(--ink);background:#7a1230;border:0;border-radius:10px;min-height:46px;padding:0 14px}
+button[aria-pressed=true]{background:var(--ink);color:#4d0719}button:disabled{opacity:.45}
+:focus-visible{outline:3px solid var(--cy);outline-offset:2px}
+.go{font-family:"Bowlby One",Impact,sans-serif;font-weight:400;font-size:19px;min-height:60px;background:var(--hot);color:#30030f;width:100%;margin-top:18px}#now .row{margin-top:12px}#now button{background:var(--deep)}#now .big{background:var(--ink);color:#4d0719;min-height:56px;font-size:18px}
+.note{color:var(--soft);font-size:16px;margin-top:8px}#net{background:var(--ink);color:#4d0719;padding:12px 16px;font-weight:600}
+#list{background:var(--deep)}ol{list-style:none;margin:0;padding:0}li{padding:12px 0;border-bottom:2px solid #5a1024;overflow-wrap:anywhere;line-height:1.3}li span{display:block;color:var(--soft)}li .row{margin-top:8px}li button{font-size:15px;min-height:44px}
+#rank li{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:8px;align-items:center}.add{display:flex;gap:8px;margin-top:8px}.add button{flex:none}
+</style>
+</head>
+<body>
+<div id="net" role="status">Procurando o computador…</div>
+<main>
+<section id="now"><p id="nowT"></p><div class="row" id="ctl"></div></section>
+<section><h2>Entrar na fila</h2>
+ <span class="lab" style="margin-top:0">Quem canta? Marque dois para dueto</span><div class="row" id="chips"></div>
+ <form class="add" id="addF"><input id="newName" maxlength="24" autocomplete="off" placeholder="Outro nome" aria-label="Outro nome"><button>Adicionar</button></form>
+ <label for="song">Nome da música ou link do YouTube</label><input id="song" maxlength="300" autocomplete="off" placeholder="Ex.: Evidências Chitãozinho e Xororó">
+ <button class="go" id="enq">Pôr na fila</button><p class="note" id="msg" role="status"></p></section>
+<section id="list"><h2>Fila</h2><p class="note" id="none">Fila vazia.</p><ol id="queue"></ol></section>
+<section id="rank"><h2>Ranking da noite</h2><ol id="log"></ol></section>
+</main>
+<script src="karaoke-lib/peerjs.min.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+let st=null,on=[],mine=[],peer=null,con=null,seen=0,tried=0;
+try{mine=JSON.parse(localStorage.getItem('karaoke-nomes'))||[]}catch{}
+const room=()=>location.hash.slice(1),live=()=>con?.open&&Date.now()-seen<9000;
+const send=m=>{if(!live()){net();$('msg').textContent='Sem ligação com o computador agora. Tente de novo em instantes.';return false}con.send(m);return true};
+function net(){const ok=live();$('net').hidden=!!ok;if(!ok)$('net').textContent=!/^karaoke-\w+$/.test(room())?'Leia o código que aparece na TV para entrar.':tried>4?'Não achei o computador. Confira se a página do karaokê está aberta nele e se o celular está no mesmo Wi-Fi.':'Procurando o computador…';document.querySelectorAll('#ctl button,#queue button,#enq').forEach(b=>b.disabled=!ok)}
+function join(){
+  if(!/^karaoke-\w+$/.test(room()))return net();tried++;const old=peer;con=null;old?.destroy();const p=peer=new Peer();
+  p.on('open',()=>{if(peer!==p)return;const c=p.connect(room(),{reliable:true});c.on('open',()=>{if(peer===p){con=c;seen=Date.now();tried=0;net()}});
+    c.on('data',m=>{if(peer!==p||!m)return;seen=Date.now();if(m.t==='msg')$('msg').textContent=String(m.x);if(m.t==='state'){const s=JSON.stringify(m);if(s!==st?.raw){st={...m,raw:s};draw()}net()}});c.on('close',()=>{if(con===c)con=null;net()})});
+  p.on('error',()=>net())}
+let last=0;const keep=()=>{net();if(!live()&&Date.now()-last>(tried>4?9000:6000)){last=Date.now();join()}};
+setInterval(keep,1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)keep()});addEventListener('hashchange',()=>{tried=0;last=0;keep()});
+function chips(){const all=[...new Set([...mine,...(st?.singers||[])])];$('chips').replaceChildren(...all.map(n=>{const b=el('button','',n);b.setAttribute('aria-pressed',on.includes(n));b.onclick=()=>{on=on.includes(n)?on.filter(x=>x!==n):[...on,n].slice(-2);chips()};return b}))}
+function add(){const n=$('newName').value.trim();if(!n)return;if(!mine.includes(n))mine.push(n);if(!on.includes(n))on=[...on,n].slice(-2);$('newName').value='';try{localStorage.setItem('karaoke-nomes',JSON.stringify(mine.slice(-20)))}catch{}chips()}
+$('addF').onsubmit=e=>{e.preventDefault();add()};
+$('enq').onclick=()=>{add();const song=$('song').value.trim();if(!on.length&&!song){$('msg').textContent='Escolha quem canta ou escreva a música.';return}if(send({a:'add',who:on,song})){$('msg').textContent='Enviando…';$('song').value='';on=[];chips()}};
+function draw(){
+  const B=(t,m,c)=>{const b=el('button',c,t);b.onclick=()=>send(m);return b},n=st.now,q0=st.queue[0],p=$('nowT');p.replaceChildren();
+  const two=(a,b)=>p.append(a,el('strong','',b));
+  if(st.mode==='live')two('Cantando agora',[n.who,n.song].filter(Boolean).join(', '));else if(st.mode==='calib')p.append('Medindo o playback. Ninguém canta agora.');
+  else{if(st.score&&n)two('Nota de '+n.who,st.score);if(q0)p.append(el('span','',st.auto?'A seguir, em '+st.auto+' segundos: '+q0.who:'A seguir: '+q0.who));else if(!st.score)p.append('Ninguém na fila. Ponha a primeira música!')}
+  $('ctl').replaceChildren(...(st.mode==='live'?[B('Acabou, quero a nota',{a:'stop'},'big'),B('Cancelar',{a:'cancel'})]:st.mode==='calib'||!q0?[]:[B('Chamar para cantar',{a:'call'},'big'),...(st.auto?[B('Esperar',{a:'wait'})]:[])]));
+  chips();$('none').hidden=!!q0;
+  const f=document.activeElement;if(!($('queue').contains(f)&&f.value))$('queue').replaceChildren(...st.queue.map((q,i)=>{const li=el('li'),r=el('div','row');li.append(el('strong','',(i+1)+'. '+q.who),el('span','',q.song||'Música a escolher'),el('span','note',q.sub));
+    if(!q.vid){const g=el('form','add'),x=el('input'),k=el('button','','Usar');x.placeholder='Link do YouTube';x.setAttribute('aria-label','Link do vídeo de '+q.who);g.append(x,k);g.onsubmit=e=>{e.preventDefault();if(send({a:'link',id:q.id,url:x.value})){x.value='';x.blur()}};li.append(g)}
+    if(i)r.append(B('Subir',{a:'up',id:q.id}));if(i<st.queue.length-1)r.append(B('Descer',{a:'down',id:q.id}));r.append(B('Tirar',{a:'rm',id:q.id}));if(q.alts)r.append(B('Trocar vídeo',{a:'swap',id:q.id}));li.append(r);return li}));
+  $('log').replaceChildren(...(st.log.length?st.log.map((e,i)=>{const li=el('li'),d=el('div');d.append(el('strong','',e.who),el('span','',e.song));li.append(el('b','num',i+1),d,el('b','num',e.score));return li}):[el('p','note','Ninguém cantou ainda.')]));net()}
+chips();keep();
+}
+</script>
+</body>
+</html>
